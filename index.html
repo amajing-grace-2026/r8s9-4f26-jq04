@@ -84,6 +84,9 @@
       <option value="15">15 detik</option>
     </select>
 
+    <label>Transkrip ucapan (bahasa Indonesia, muncul setelah kamera dinyalakan)</label>
+    <div id="transcript" style="max-height:180px;overflow:auto;font-size:13px;line-height:1.5;background:#0d131a;border:1px solid var(--line);border-radius:10px;padding:8px;min-height:40px;"></div>
+
     <div class="log" id="log">Isi pernyataan dan kunci, lalu mulai ronde.</div>
   </section>
 </main>
@@ -189,15 +192,77 @@ function readAudio() {
   return { hz, db };
 }
 
+// Titik wajah per bagian. Telinga tidak ada di model ini.
+const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const GROUPS = {
+  brow:  { idx: [70,63,105,66,107,336,296,334,293,300], color: "rgba(255,200,80,0.95)" },
+  eye:   { idx: [33,263,159,145,386,374], color: "rgba(78,161,255,0.95)" },
+  nose:  { idx: [168,6,197,195,5,4,98,327,2], color: "rgba(120,255,160,0.95)" },
+  mouth: { idx: [13,14,61,291], color: "rgba(255,120,160,0.95)" }
+};
+
 function drawPoints(lm) {
-  ctx.clearRect(0, 0, overlay.width, overlay.height);
-  ctx.fillStyle = "rgba(78,161,255,0.8)";
-  for (const i of [33, 263, 159, 145, 386, 374, 13, 14]) {
-    const p = lm[i];
-    ctx.beginPath();
-    ctx.arc(p.x * overlay.width, p.y * overlay.height, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+  const W = overlay.width, H = overlay.height;
+  ctx.clearRect(0, 0, W, H);
+  const P = i => ({ x: lm[i].x * W, y: lm[i].y * H });
+
+  // Garis oval wajah (keseluruhan wajah)
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  OVAL.forEach((i, n) => { const p = P(i); if (n) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+  ctx.closePath();
+  ctx.stroke();
+
+  for (const key of Object.keys(GROUPS)) {
+    ctx.fillStyle = GROUPS[key].color;
+    for (const i of GROUPS[key].idx) {
+      const p = P(i);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
+}
+
+// Transkrip ucapan (Web Speech API, bahasa Indonesia)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, speechOn = false, speechT0 = 0;
+const transcriptEl = $("transcript");
+
+function fmtT(ms) {
+  const s = Math.floor(ms / 1000);
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+
+function addLine(t, text) {
+  if (!text) return;
+  const div = document.createElement("div");
+  div.textContent = "[" + t + "] " + text;
+  transcriptEl.appendChild(div);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
+function startSpeech() {
+  if (!SR) { setLog("Browser ini tidak mendukung transkrip ucapan. Pakai Chrome atau Edge."); return; }
+  recog = new SR();
+  recog.lang = "id-ID";
+  recog.continuous = true;
+  recog.interimResults = true;
+  speechT0 = performance.now();
+  recog.onresult = e => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) addLine(fmtT(performance.now() - speechT0), r[0].transcript.trim());
+      else interim += r[0].transcript;
+    }
+    if (interim) caption.textContent = interim.trim();
+  };
+  recog.onerror = e => { if (e.error !== "no-speech") setLog("Transkrip: " + e.error); };
+  recog.onend = () => { if (speechOn) { try { recog.start(); } catch (_) {} } };
+  speechOn = true;
+  try { recog.start(); } catch (_) {}
 }
 
 function loop() {
@@ -282,7 +347,8 @@ function revealKey() {
   setLog("Kunci dibuka dari jawaban yang kamu tulis (bukan dari sensor).");
 }
 
-$("btnCam").addEventListener("click", startCamera);
+// startSpeech dipanggil langsung dari klik agar browser mengizinkan mikrofon
+$("btnCam").addEventListener("click", () => { startSpeech(); startCamera(); });
 $("btnRound").addEventListener("click", startRound);
 $("btnReveal").addEventListener("click", revealKey);
 </script>

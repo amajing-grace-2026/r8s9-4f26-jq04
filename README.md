@@ -33,4 +33,5 @@ Lalu buka `http://127.0.0.1:8830`.
 
 ## Batasan
 - Nada dan kedip adalah perkiraan dan bisa meleset di lingkungan bising.
-- Pengujian otomatis hanya mencakup logika murni (`SimCore`): nada, dB, kalibrasi mata, kedip, dan kunci. Kamera, model wajah, dan transkrip perlu diuji langsung di perangkat.
+- Pengujian yang sudah dilakukan: unit test logika murni (`SimCore`), dan uji Chrome headless dengan kamera dan mikrofon palsu dari video contoh. Hasilnya: model wajah termuat, titik wajah tampil, mata, bibir, dan kepala terbaca, nada dan volume terbaca, ringkasan ronde dan kunci berfungsi.
+- Belum diuji: kedip (video contoh tidak memuat kedip yang jelas), transkrip ucapan (layanan pengenalan suara Google tidak tersedia di Chrome headless), dan pengujian di perangkat HP.
